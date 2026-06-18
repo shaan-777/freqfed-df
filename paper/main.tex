@@ -1,0 +1,117 @@
+\documentclass[10pt,conference]{IEEEtran}
+
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage{hyperref}
+
+\title{FreqFed-DF: Frequency-Aware Federated Detection of Diffusion-Era Deepfakes}
+
+\author{
+\IEEEauthorblockN{Author 1, Author 2, Author 3}
+\IEEEauthorblockA{Department / University\\
+Email: author@example.com}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Deepfake detection is increasingly difficult to train in a centralized manner because face data is biometric, legally sensitive, and often held by organizations that cannot pool raw media. Federated learning offers a natural privacy-preserving alternative, but existing federated face-forgery detectors largely evaluate on GAN-era datasets and treat non-IID data as generic label or domain skew. This paper studies a different heterogeneity source: generation-family skew between GAN-era and diffusion-era fakes. We propose FreqFed-DF, a lightweight federated detector with a shared spatial branch and generation-aware frequency experts. The spatial branch is aggregated across all clients, while GAN-heavy and diffusion-heavy clients update separate frequency experts to reduce destructive averaging of opposite artifact signatures. We evaluate centralized training, local-only training, vanilla FedAvg, and frequency-aware aggregation on simulated DF40-light client splits, reporting overall performance and separate GAN/diffusion generalization. Results will test whether generation-family-aware aggregation improves robustness under diffusion-era client heterogeneity.
+\end{abstract}
+
+\section{Introduction}
+Face forgery detection is a high-stakes biometric task: platforms, forensic labs, researchers, and trust-and-safety teams may each observe different manipulated media, but legal and privacy constraints make raw-data pooling unrealistic. Federated learning (FL) is therefore attractive because clients can train collaboratively while keeping local images private.
+
+At the same time, the deepfake landscape has shifted. Early face-forgery detectors and federated forgery methods were mostly built around GAN-era datasets and manipulations. Diffusion-era fakes are more difficult because their artifacts do not necessarily resemble the periodic high-frequency traces associated with many convolutional generators. Prior work on diffusion-generated image detection shows that diffusion fakes can require different cues, including reconstruction-error and frequency-domain evidence.
+
+This paper argues that diffusion-era detection changes the FL problem itself. The client heterogeneity is not only demographic, institutional, or label-distribution skew; it can also be \emph{generation-family skew}. A GAN-heavy client and a diffusion-heavy client may push the frequency-sensitive part of a detector toward different artifact signatures. Vanilla FedAvg can therefore average away precisely the feature direction needed for robust cross-family detection.
+
+We make three contributions:
+\begin{enumerate}
+    \item We formulate generation-family skew as a non-IID setting for federated deepfake detection.
+    \item We propose FreqFed-DF, a lightweight detector with a shared spatial branch and family-aware frequency experts.
+    \item We provide a Colab-feasible evaluation protocol using DF40-light or fallback GAN/diffusion datasets, with separate GAN and diffusion reporting.
+\end{enumerate}
+
+\section{Related Work}
+\subsection{Deepfake and Diffusion-Era Detection}
+Large deepfake benchmarks such as DF40 emphasize that modern detection must handle diverse manipulation methods rather than a narrow set of legacy forgeries~\cite{yan2024df40}. DiffusionFace introduces a dataset focused on diffusion-based facial forgery analysis~\cite{chen2024diffusionface}. DIRE proposes diffusion reconstruction error as a cue for detecting diffusion-generated images~\cite{wang2023dire}, while related synthetic-image detection work studies how detectors generalize across generators~\cite{ojha2023towards,corvi2023detection,zhu2023genimage}. Deepfake-Eval-2024 further shows that detectors trained on academic benchmarks can degrade sharply on in-the-wild 2024 media~\cite{chandra2025deepfakeeval2024}.
+
+\subsection{Federated Face-Forgery Detection}
+FedForgery applies federated learning to generalized face-forgery detection while avoiding raw-data sharing~\cite{liu2022fedforgery}. More recent personalized FL methods improve client-specific representation learning for hybrid-domain forgery datasets~\cite{liu2024personalized}. These works motivate FL as a privacy-preserving fit for face-forgery detection, but they do not explicitly isolate GAN-versus-diffusion artifact heterogeneity as the source of client non-IID-ness.
+
+\subsection{Frequency Artifacts}
+GAN and diffusion generators can leave different spectral traces. CNN-generated image detectors have exploited frequency artifacts~\cite{wang2020cnn}, while diffusion-focused work suggests that reconstruction and frequency behavior are important for detecting modern generators~\cite{wang2023dire,corvi2023detection}. FreqFed-DF uses this observation as an FL design constraint: the aggregation strategy should avoid collapsing generation-specific frequency evidence into a single averaged branch.
+
+\section{Method}
+\subsection{Problem Setting}
+We consider $K$ federated clients. Each client $k$ owns images $D_k=\{(x_i,y_i,g_i)\}$, where $y_i \in \{0,1\}$ is the real/fake label and $g_i \in \{\text{real}, \text{GAN}, \text{diffusion}\}$ is used only for controlled experimental construction and analysis. Raw images never leave the client.
+
+\subsection{Model}
+FreqFed-DF contains a shared spatial encoder $f_\theta(x)$, a spatial classifier $h_s$, and two frequency experts $h_g$ and $h_d$. Frequency features $\phi(x)$ are computed from FFT band statistics, including low-, mid-, and high-frequency energy summaries and a signed high-frequency polarity feature. The model combines spatial logits with a gated frequency expert:
+\begin{equation}
+    z = h_s(f_\theta(x)) + \alpha(\phi(x)) h_g(\phi(x)) + (1-\alpha(\phi(x)))h_d(\phi(x)),
+\end{equation}
+where $\alpha$ is a deterministic gate derived from the signed high-frequency feature. Positive polarity routes more weight to the GAN expert; negative polarity routes more weight to the diffusion expert.
+
+\subsection{Federated Aggregation}
+Vanilla FedAvg averages all model parameters by client sample count. FreqFed-DF instead aggregates the spatial branch across all clients, while aggregating frequency experts by generation-family membership:
+\begin{itemize}
+    \item shared spatial encoder and spatial head: averaged across all clients;
+    \item GAN frequency expert: averaged across GAN-heavy and mixed clients;
+    \item diffusion frequency expert: averaged across diffusion-heavy and mixed clients.
+\end{itemize}
+This retains a single deployable global model while reducing destructive averaging in the artifact-sensitive branch.
+
+\section{Experiments}
+\subsection{Datasets}
+The primary dataset is a DF40-light subset with two GAN-era manipulation methods, two diffusion-era methods, and matched real images. If DF40 access is unavailable, the fallback combines FaceForensics++ or Celeb-DF for GAN-era samples with DiffusionFace or DIRE benchmark images for diffusion-era samples. All images are resized to $224 \times 224$.
+
+\subsection{Client Splits}
+We evaluate three simulated FL settings:
+\begin{enumerate}
+    \item IID clients with balanced GAN, diffusion, and real samples.
+    \item Label-skewed clients with different real/fake proportions.
+    \item Generation-family-skewed clients: one GAN-heavy client, one diffusion-heavy client, and one mixed client.
+\end{enumerate}
+
+\subsection{Baselines}
+We compare centralized training, local-only training, vanilla FedAvg, and FreqFed-DF frequency-aware aggregation. We also compare CNN-only and CNN-plus-frequency variants.
+
+\subsection{Metrics}
+We report accuracy, F1, and AUC overall, plus separate GAN-fake and diffusion-fake AUC/F1. We also report generalization gap from in-family to cross-family tests, number of communication rounds, and approximate model-update size.
+
+\section{Results}
+Table~\ref{tab:main-results} is the main result target. Placeholder values must be replaced after experiments are run.
+
+\begin{table}[t]
+\centering
+\caption{Main family-skewed FL results. Replace placeholders with measured values.}
+\label{tab:main-results}
+\begin{tabular}{lcccc}
+\toprule
+Method & Acc. & F1 & GAN AUC & Diff. AUC \\
+\midrule
+Local-only & -- & -- & -- & -- \\
+FedAvg & -- & -- & -- & -- \\
+FreqFed-DF & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+The expected outcome is not simply that frequency features improve detection. The key question is whether the federated aggregation rule matters when clients are skewed by generation family. If FreqFed-DF improves diffusion-heavy or cross-family evaluation compared with FedAvg, this supports the claim that generation-family heterogeneity should be modeled directly in FL deepfake detection. If gains are modest, the analysis should focus on which branch and which client split caused FedAvg to fail or remain competitive.
+
+\section{Limitations}
+This study uses simulated clients rather than real institutional participants. Dataset access and compute limitations require a DF40-light subset, so results should be interpreted as a controlled student-conference-scale study rather than a production detector. The current method also assumes a coarse GAN/diffusion family distinction; future work should handle unknown generator families and video-temporal evidence.
+
+\section{Conclusion}
+FreqFed-DF reframes diffusion-era deepfake detection as a federated non-IID problem driven by generation-family artifact shifts. By sharing spatial evidence globally while preserving generation-aware frequency experts, the method provides a lightweight and testable path toward privacy-preserving detection of modern deepfakes.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
+

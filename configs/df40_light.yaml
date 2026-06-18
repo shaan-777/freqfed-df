@@ -1,0 +1,34 @@
+seed: 7
+image_size: 224
+batch_size: 16
+num_workers: 2
+
+dataset:
+  manifest: data/manifest.csv
+  family_column: family
+  client_column: client_id
+
+model:
+  backbone: mobilenet_v3_small
+  use_frequency: true
+  frequency_dim: 8
+  frequency_hidden_dim: 64
+  gate_scale: 6.0
+
+training:
+  rounds: 5
+  local_epochs: 1
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  aggregation: freqaware
+  device: auto
+
+evaluation:
+  metrics:
+    - accuracy
+    - f1
+    - auc
+  family_breakdown:
+    - gan
+    - diffusion
+
