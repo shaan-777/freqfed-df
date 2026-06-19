@@ -1,0 +1,27 @@
+Family skew:
+Accuracy: 0.9268
+F1: 0.8746
+AUC: 0.9625
+
+Method skew (unbalanced):
+Accuracy: 0.7388
+F1: 0.0000
+AUC: 0.4899
+
+Method skew (balanced):
+Accuracy: 0.9239
+F1: 0.8724
+AUC: 0.9610
+
+# Experimental Results
+
+| Experiment | Accuracy | F1 Score | AUC |
+|------------|-----------|-----------|-----|
+| Family Skew | 92.68% | 87.46% | 96.25% |
+| Method Skew (Unbalanced) | 73.88% | 0.00% | 48.99% |
+| Method Skew (Balanced) | 92.39% | 87.24% | 96.10% |
+
+## Key Finding
+
+Extreme label and quantity skew caused model collapse. Redistributing real samples across manipulation-specific clients restored federated learning performance.
+
